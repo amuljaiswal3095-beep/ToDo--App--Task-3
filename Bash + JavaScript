@@ -1,0 +1,48 @@
+mkdir doc-editor
+cd doc-editor
+
+
+const express = require("express");
+const http = require("http");
+const socketIo = require("socket.io");
+const mongoose = require("mongoose");
+const cors = require("cors");
+
+const app = express();
+app.use(cors());
+const server = http.createServer(app);
+const io = socketIo(server, { cors: { origin: "*" } });
+
+// Connect MongoDB
+mongoose.connect("mongodb://localhost:27017/collabDB", {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+});
+
+const DocumentSchema = new mongoose.Schema({
+  content: String,
+});
+const Document = mongoose.model("Document", DocumentSchema);
+
+// Load default doc
+async function getDefaultDoc() {
+  let doc = await Document.findOne();
+  if (!doc) doc = await Document.create({ content: "Start typing here..." });
+  return doc;
+}
+
+io.on("connection", (socket) => {
+  console.log("User connected");
+
+  socket.on("getDoc", async () => {
+    const doc = await getDefaultDoc();
+    socket.emit("loadDoc", doc.content);
+
+    socket.on("updateDoc", async (data) => {
+      await Document.findOneAndUpdate({}, { content: data });
+      socket.broadcast.emit("updateDoc", data);
+    });
+  });
+});
+
+server.listen(5000, () => console.log("Server running on port 5000"));
